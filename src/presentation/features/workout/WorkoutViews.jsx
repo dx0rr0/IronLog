@@ -708,7 +708,6 @@ export function ExerciseEntryCard({ entry, exercise, routineId, showGhost, previ
             type={exercise.type}
             unit={exercise.distanceUnit}
             previous={matchingSet(comparison.preferred?.entry, si)}
-            previousDate={lastSession?.date}
             ghost={showGhost ? (s.done ? s.ghost || null : predictGhost({ exercise, setIndex: si,
               sessions: previousSessions, routineId, targetSet: s, currentEntry: entry })) : null}
             plateConfig={showPlates ? plateConfig : null}
@@ -723,11 +722,9 @@ export function ExerciseEntryCard({ entry, exercise, routineId, showGhost, previ
         >
           <Plus className="w-4 h-4" /> Añadir serie
         </button>
-        {lastSession && (
-          <div className="text-[10px] text-zinc-600 italic mt-1 text-center">
-            Última vez {comparison.scope === 'rutina' ? 'en esta rutina' : '(general)'}: {formatShort(lastSession.date)}
-          </div>
-        )}
+        <SetComparisonSummary sets={entry.sets} type={exercise.type}
+          previousEntry={comparison.preferred?.entry || null} previousDate={lastSession?.date}
+          scopeLabel={comparison.scope === 'rutina' ? 'en esta rutina' : '(general)'} />
         {comparison.routine && comparison.general?.session.id !== comparison.routine.session.id && (
           <div className="text-[10px] text-zinc-600 italic text-center">
             Última general: {formatShort(comparison.general.session.date)}
@@ -763,16 +760,100 @@ export function SetHeader({ type, unit, editable = true }) {
   );
 }
 
-export function SetRow({ idx, set, type, unit, previous, previousDate, ghost, plateConfig, onUpdate, onRemove, showConfirm }) {
-  const progress = setProgress(set, previous, type);
+// A completed set's number becomes ★ (record) or ▲ (beat the same set last
+// time). The detail lives in the exercise's comparison summary.
+export function setMarker(set, previous, type) {
+  if (!set?.done) return null;
+  if (set.personalRecords?.length) return 'record';
+  return setProgress(set, previous, type) ? 'progress' : null;
+}
+
+function SetNumber({ idx, marker }) {
+  if (marker === 'record') return (
+    <div className="w-5 flex justify-center shrink-0" role="img" aria-label={`Serie ${idx + 1}: récord`}>
+      <span className="w-5 h-5 rounded-full bg-amber-300 text-zinc-950 text-[10px] font-bold flex items-center justify-center">★</span>
+    </div>);
+  if (marker === 'progress') return (
+    <div className="w-5 flex justify-center shrink-0" role="img" aria-label={`Serie ${idx + 1}: mejor que la última vez`}>
+      <span className="w-5 h-5 rounded-full bg-lime-300/15 text-lime-300 text-[10px] font-bold flex items-center justify-center">▲</span>
+    </div>);
+  return <div className="w-5 text-center font-mono text-xs text-zinc-500 shrink-0">{idx + 1}</div>;
+}
+
+// Footer of an exercise card: how today's completed sets compare with last
+// time. Tapping the tags opens the set-by-set detail.
+export function SetComparisonSummary({ sets, type, previousEntry, previousDate, scopeLabel }) {
+  const [open, setOpen] = useState(false);
+  const done = sets.map((set, i) => ({ set, i, previous: matchingSet(previousEntry, i) })).filter(x => x.set.done);
+  const records = done.filter(x => x.set.personalRecords?.length);
+  const improved = done.filter(x => x.set.personalRecords?.length || setProgress(x.set, x.previous, type));
+  const onlyFirst = records.length > 0 && records.every(x => x.set.personalRecords.every(r => r.kind === 'first'));
+  const dateText = previousDate ? formatShort(previousDate) : null;
+  const showTags = done.length > 0 && (records.length > 0 || !!previousEntry);
+
+  if (!showTags) {
+    return dateText ? (
+      <div className="text-[10px] text-zinc-600 italic mt-1 text-center">Última vez {scopeLabel}: {dateText}</div>
+    ) : null;
+  }
+  const tag = 'text-[10px] font-bold rounded-full px-2.5 py-1.5';
+  return (
+    <div className="mt-1">
+      <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-label="Ver comparación serie a serie"
+        className="w-full flex flex-wrap items-center gap-1.5 text-left">
+        {records.length > 0 && <span className={`${tag} bg-amber-300/15 text-amber-300`}>
+          ★ {onlyFirst ? 'Primera marca' : `${records.length} ${records.length === 1 ? 'récord' : 'récords'}`}
+        </span>}
+        {previousEntry && (improved.length > 0
+          ? <span className={`${tag} bg-lime-300/15 text-lime-300`}>▲ {improved.length} de {sets.length} mejoradas</span>
+          : <span className={`${tag} bg-zinc-800 text-zinc-400`}>{done.length} de {sets.length} sin mejora</span>)}
+        <ChevronDown className={`w-3.5 h-3.5 text-zinc-500 transition ${open ? 'rotate-180' : ''}`} />
+        {dateText && <span className="ml-auto text-[10px] text-zinc-500">frente al {dateText}</span>}
+      </button>
+      {open && (
+        <div className="mt-2 bg-zinc-800 rounded-lg p-2.5 space-y-2" data-set-comparison>
+          {dateText && <div className="text-[10px] text-zinc-500 font-bold tracking-wider">FRENTE A LA SESIÓN DEL {dateText.toUpperCase()}</div>}
+          {done.map(({ set, i, previous }) => {
+            const progress = setProgress(set, previous, type);
+            const recs = set.personalRecords || [];
+            return (
+              <div key={i} className="flex gap-2 text-[11px] leading-snug">
+                <SetNumber idx={i} marker={setMarker(set, previous, type)} />
+                <div className="min-w-0">
+                  <div>
+                    <span className="font-semibold text-zinc-100">Serie {i + 1}</span>{' '}
+                    <span className="font-mono text-zinc-200">{setBrief(set, type)}</span>
+                    <span className="text-zinc-500"> · {previous ? `antes ${setBrief(previous, type)}` : 'sin serie anterior'}</span>
+                  </div>
+                  {recs.length > 0 && <div className="text-amber-300">
+                    <span className="font-bold">{recs.every(r => r.kind === 'first') ? 'Primera marca' : 'Récord personal'}</span>
+                    {recs.some(r => r.kind !== 'first') && <span className="text-zinc-300"> · {recs.map(r => `${r.label}: ${r.detail}`).join(' · ')}</span>}
+                  </div>}
+                  {progress ? <div className="text-lime-300 font-semibold">{progress}</div>
+                    : previous && !recs.length && <div className="text-zinc-400">Sin mejora</div>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SetRow({ idx, set, type, unit, previous, ghost, plateConfig, onUpdate, onRemove, showConfirm }) {
+  const marker = setMarker(set, previous, type);
+  // Grey hints: today's suggestion (ghost) when there is one, else last time.
+  const hint = (!set.done && ghost) || previous;
   const placeholder = previous ? {
-    weight: previous.weight ? String(previous.weight) : '',
-    reps: previous.reps ? String(previous.reps) : '',
+    weight: hint?.weight ? String(hint.weight) : '',
+    reps: ghost && !set.done && ghost.reps ? String(ghost.reps) : '',
     distance: previous.distance ? String(previous.distance) : '',
     duration: previous.duration ? fmtDur(previous.duration) : '',
     rir: previous.rir != null ? String(previous.rir) : '',
   } : {};
-  const repRangePh = (set.repsMin && set.repsMax) ? `${set.repsMin}-${set.repsMax}` : (set.repsMin || set.repsMax || placeholder.reps || '–');
+  const repRangePh = placeholder.reps || ((set.repsMin && set.repsMax) ? `${set.repsMin}-${set.repsMax}`
+    : (set.repsMin || set.repsMax || (previous?.reps ? String(previous.reps) : '–')));
   const cellCls = `bg-zinc-800 focus:bg-zinc-700 border border-zinc-700 focus:border-lime-300/60 rounded text-center font-mono text-sm py-2 outline-none min-w-0 transition placeholder:text-zinc-500`;
 
   const handleRemoveClick = () => {
@@ -805,7 +886,7 @@ export function SetRow({ idx, set, type, unit, previous, previousDate, ghost, pl
             ? `${platesSummary(plateInfo.perSide)}/lado · faltan ${plateInfo.remainder.toFixed(2).replace(/\.?0+$/, '')} kg`
             : `no entra con tus discos`))
     : null;
-  const showExtras = oneRm != null || plateText != null;
+  const showExtras = !set.done && (oneRm != null || plateText != null);
 
   // Reusable RIR input — placeholder shows previous session's RIR if any,
   // so the user can quickly confirm or override.
@@ -822,12 +903,6 @@ export function SetRow({ idx, set, type, unit, previous, previousDate, ghost, pl
 
   return (
     <div className="flex flex-col">
-      {previous && <div className="text-[10px] text-zinc-400 pl-12 pb-0.5">
-        Serie {idx + 1} anterior{previousDate ? ` · ${formatShort(previousDate)}` : ''}: {setBrief(previous, type)}
-      </div>}
-      {ghost && !set.done && <div className="text-[10px] text-lime-300/80 font-mono pl-12 pb-0.5">
-        GHOST: {setBrief(ghost, type)}
-      </div>}
       <div className={`flex items-center gap-1.5 ${set.done ? 'bg-lime-300/5' : ''} rounded transition`}>
         <button
           onClick={handleRemoveClick}
@@ -836,7 +911,7 @@ export function SetRow({ idx, set, type, unit, previous, previousDate, ghost, pl
         >
           <X className="w-3.5 h-3.5" strokeWidth={2.5} />
         </button>
-        <div className="w-5 text-center font-mono text-xs text-zinc-500">{idx + 1}</div>
+        <SetNumber idx={idx} marker={marker} />
         {type === 'weight_reps' && (
           <>
             <input className={`${cellCls} flex-1 w-0`} type="number" step="0.5" inputMode="decimal" value={set.weight ?? ''} placeholder={placeholder.weight || '–'} onChange={e => onUpdate({ weight: e.target.value === '' ? '' : parseFloat(e.target.value) })} />
@@ -874,17 +949,6 @@ export function SetRow({ idx, set, type, unit, previous, previousDate, ghost, pl
           {plateText && <span className="truncate">{plateText}</span>}
         </div>
       )}
-      {set.done && set.personalRecords?.length > 0 && (
-        <div className="text-[10px] font-bold text-amber-300 pl-12 pb-1">
-          ★ {set.personalRecords.every(record => record.kind === 'first') ? 'PRIMERA MARCA'
-            : set.personalRecords.some(record => record.kind === 'estimated1RM') ? 'RÉCORD PERSONAL · TU MEJOR SERIE (1RM ESTIMADO)'
-            : 'RÉCORD PERSONAL'}
-          <div className="font-normal">{set.personalRecords.map(record => `${record.label}: ${record.detail}`).join(' · ')}</div>
-        </div>
-      )}
-      {progress && <div className="text-[10px] text-lime-300 pl-12 pb-1">
-        ▲ Superaste la serie {idx + 1}{previousDate ? ` del ${formatShort(previousDate)}` : ' anterior'} · {progress}
-      </div>}
     </div>
   );
 }

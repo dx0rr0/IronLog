@@ -51,7 +51,9 @@ button('REPETIR ENTRENAMIENTO').click();
 await flush();
 check('repeat opens the full workout', !!button('Añadir serie') && !button('MODO SERIE'));
 check('all sets are editable together', window.document.querySelectorAll('button[aria-label="Marcar completada"]').length === 2);
-check('ghost prefers same routine', window.document.body.textContent.includes('82.5 kg × 8'));
+check('ghost prefers same routine and shows as the grey hint',
+  window.document.querySelector('input[type="number"]').placeholder === '82.5' &&
+  window.document.querySelectorAll('input[type="number"]')[1].placeholder === '8');
 check('previous session stays visible as comparison', window.document.body.textContent.includes('Última vez en esta rutina'));
 window.document.querySelector('button[aria-label="Marcar completada"]').click();
 await flush();

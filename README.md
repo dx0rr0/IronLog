@@ -12,6 +12,12 @@ App personal para registrar entrenamientos: rutinas, series con RIR, autorrellen
 
 Consulta [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para las dependencias entre capas y el flujo de datos. `dist/` y `node_modules/` son archivos generados y no se versionan.
 
+## Cambios de la versión 1.12.0
+
+- Filas de series más limpias. Al marcar una serie, su número pasa a ★ si es récord o a ▲ si supera la misma serie de la última vez.
+- Al pie de cada ejercicio, un resumen como «★ 1 récord · ▲ 2 de 3 mejoradas frente al 22 nov». Al pulsarlo se ve serie a serie lo de hoy, lo de la última vez, la mejora y el detalle del récord.
+- La serie anterior y la propuesta del ghost aparecen como texto gris dentro de las casillas, en vez de en líneas aparte. Los discos y el 1RM estimado solo se muestran mientras escribes la serie.
+
 ## Cambios de la versión 1.11.1
 
 - Si un descanso nuevo no consigue mostrar su notificación, el aviso en segundo plano del descanso anterior ya no salta a destiempo.

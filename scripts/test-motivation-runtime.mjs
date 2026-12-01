@@ -65,7 +65,12 @@ check('record celebration has confetti and a prominent continue action',
 window.document.querySelector('[aria-label="Cerrar aviso de récord"]').click();
 await flush();
 check('record remains visible on the completed set',
-  window.document.body.textContent.includes('RÉCORD PERSONAL'));
+  !!window.document.querySelector('[aria-label="Serie 1: récord"]') &&
+  window.document.body.textContent.includes('★ 1 récord'));
+window.document.querySelector('button[aria-label="Ver comparación serie a serie"]').click();
+await flush();
+check('summary opens the record detail',
+  window.document.querySelector('[data-set-comparison]')?.textContent.includes('Más reps con este peso'));
 window.document.querySelector('button[aria-label="Desmarcar"]').click();
 await flush();
 window.document.querySelector('button[aria-label="Marcar completada"]').click();
@@ -86,4 +91,4 @@ check('saved summary has a mass comparison', window.document.body.textContent.in
 check('record appears in the saved summary', window.document.body.textContent.includes('serie con récord'));
 check('corrected actual reps are saved', (await storage.get('sessions'))[0].entries[0].sets[0].reps === 10);
 
-console.log('14 motivation runtime checks passed');
+console.log('15 motivation runtime checks passed');
